@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spin the Wheel - Win a Gift Card!</title>
+    <!-- Tailwind CSS CDN for easy styling and responsiveness -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Font Configuration */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Custom CSS for the wheel transition */
+        #wheelCanvas {
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
+            border-radius: 50%;
+            cursor: pointer;
+            /* Transition: 6s duration with a slow-out cubic-bezier for realism */
+            transition: transform 6s cubic-bezier(0.2, 0.8, 0.3, 1);
+            max-width: 100%; /* Ensures responsiveness */
+            height: auto;
+        }
+
+        /* Styling for the Pointer/Arrow */
+        #pointer {
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-bottom: 30px solid #dc2626; /* Red color */
+            position: absolute;
+            top: -15px; /* Position above the wheel */
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+        }
+
+        /* Main container centered and responsive */
+        .game-container {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: #f3f4f6;
+            padding: 1rem;
+        }
+
+        /* Button styling for interactivity */
+        .redirect-button {
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 20px rgba(37, 99, 235, 0.5); /* Strong shadow for prize button */
+        }
+        .redirect-button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 30px rgba(37, 99, 235, 0.6);
+        }
+        
+        /* Ensures the wheel container is square and responsive */
+        .wheel-wrapper {
+            position: relative;
+            margin: 20px;
+            width: 90vw; /* Max width on mobile */
+            max-width: 450px; /* Max size on desktop */
+            aspect-ratio: 1 / 1; /* Keeps the container square */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+    <div class="game-container p-4">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-red-600 mb-6 text-center">
+            Spin the Wheel to Win a Great Prize!
+        </h1>
+
+        <!-- Wheel and Pointer Container -->
+        <div class="wheel-wrapper">
+            <div id="pointer"></div>
+            <!-- Canvas size is set dynamically by JS -->
+            <canvas id="wheelCanvas" class="rounded-full shadow-2xl"></canvas>
+        </div>
+        
+        <!-- Buttons and Status Messages -->
+        <div class="mt-8 flex flex-col items-center">
+            <button id="spinButton"
+                class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 transform active:scale-95 text-xl sm:text-2xl disabled:opacity-50"
+                onclick="spinWheel()">
+                SPIN!
+            </button>
+
+            <p id="statusMessage" class="mt-4 text-lg font-semibold text-gray-700 h-6"></p>
+
+            <!-- CPA Redirect Button (Initially hidden) -->
+            <a id="redirectLink" href="#" target="_blank"
+                class="redirect-button bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-10 rounded-full shadow-xl text-xl mt-6 hidden text-center whitespace-nowrap">
+                CLAIM YOUR PRIZE NOW
+            </a>
+            
+            <!-- Confirmation Message -->
+            <p class="mt-4 text-sm text-green-500 font-medium">
+                CPA Offer link is ready for redirection.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        // CPA Link: This has been updated to your requested URL.
+        const CPA_LINK = "https://www.catrunlu.com/DoW-Cp8vGsIxols4DrvZ5LjdzfQ9CJUPVApWMFvGuuFcYTcx4IzX7kGh9BUXrLdsCKrV3PjyafS-CvfiUVmqgw~~"; 
+
+        // Wheel Segment Configuration
+        const segments = [
+            { text: "10% Discount", color: "#FFD700" },
+            { text: "Sorry, Try Again", color: "#FF6347" },
+            { text: "$50 Cash", color: "#00CED1" },
+            { text: "Sorry, Try Again", color: "#FF6347" },
+            { text: "Congratulations! You Won a Gift Card!", color: "#32CD32" }, // <-- The Winning Segment (Index 4)
+            { text: "Sorry, Try Again", color: "#FF6347" },
+            { text: "Extra Spin", color: "#8A2BE2" },
+            { text: "Sorry, Try Again", color: "#FF6347" }
+        ];
+        // -----------------------
+
+        const numSegments = segments.length;
+        const arc = 360 / numSegments; // Angle per segment (45 degrees)
+
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinButton = document.getElementById('spinButton');
+        const statusMessage = document.getElementById('statusMessage');
+        const redirectLink = document.getElementById('redirectLink');
+
+        let isSpinning = false;
+        let currentRotation = 0; // Current rotation angle in degrees
+
+        /**
+         * Draws the wheel segments and text on the canvas.
+         */
+        function drawWheel() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = Math.min(centerX, centerY) - 2; 
+
+            // Clear the canvas before redrawing
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < numSegments; i++) {
+                // Convert angles to radians
+                const startAngle = (i * arc - 90) * (Math.PI / 180); // Start from top (90 degrees counter-clockwise shift)
+                const endAngle = ((i + 1) * arc - 90) * (Math.PI / 180);
+
+                // Draw segment
+                ctx.beginPath();
+                ctx.fillStyle = segments[i].color;
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.fill();
+
+                // Draw segment text
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                
+                // Calculate rotation for text: center of the segment
+                const textAngle = (i * arc + arc / 2 - 90) * (Math.PI / 180);
+                ctx.rotate(textAngle);
+
+                // Text styling
+                ctx.fillStyle = (i === 4) ? '#000000' : '#FFFFFF'; // Black text for the win segment
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                
+                // Draw text slightly inward from the edge
+                const textDistance = radius * 0.85; 
+                
+                // Handle long text wrapping (split text)
+                const textParts = segments[i].text.split(' ');
+                
+                if (segments[i].text.length > 20) {
+                    // Draw in two lines
+                    ctx.fillText(textParts.slice(0, 2).join(' '), textDistance, -7);
+                    ctx.fillText(textParts.slice(2).join(' '), textDistance, 10);
+                } else {
+                    ctx.fillText(segments[i].text, textDistance, 0);
+                }
+                
+                ctx.restore();
+            }
+
+            // Draw the center hub
+            ctx.beginPath();
+            ctx.fillStyle = '#444444';
+            ctx.arc(centerX, centerY, 20, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+
+        /**
+         * Spins the wheel and forces a win on the Gift Card segment (Index 4).
+         */
+        function spinWheel() {
+            if (isSpinning) return;
+
+            isSpinning = true;
+            spinButton.disabled = true;
+            statusMessage.textContent = 'Spinning...';
+            statusMessage.classList.remove('text-green-700');
+            statusMessage.classList.add('text-gray-700');
+            redirectLink.classList.add('hidden'); 
+
+            // Target Angle Calculation: 
+            // The win segment (Index 4) is centered at 202.5 degrees (clockwise from 0).
+            // To align this segment center with the pointer (0 degrees), we need 360 - 202.5 = 157.5 degrees of rotation.
+            const winningAngle = 157.5; 
+            
+            // Spin at least 5 full rotations (1800 degrees) plus the winning angle
+            const fullRotations = 5 * 360; 
+            const targetRotation = fullRotations + winningAngle;
+            
+            // Accumulate the rotation for the CSS transition
+            currentRotation += targetRotation;
+
+            // FIX: Using correct template literal syntax (backticks)
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+            // Wait for the transition to end (6 seconds, matching CSS transition duration)
+            setTimeout(() => {
+                isSpinning = false;
+                spinButton.disabled = false;
+
+                // Display the result message
+                const winSegmentText = segments[4].text; 
+                // FIX: Using correct template literal syntax (backticks)
+                statusMessage.textContent = `${winSegmentText} 🎉`;
+                statusMessage.classList.remove('text-gray-700');
+                statusMessage.classList.add('text-green-700');
+
+                // Show the redirect button and set the CPA link
+                redirectLink.href = CPA_LINK;
+                redirectLink.classList.remove('hidden');
+
+            }, 6000); // 6 seconds wait time
+        }
+
+        /**
+         * Resizes the canvas to fit the container and redraws the wheel.
+         */
+        function resizeCanvas() {
+            const wrapper = document.querySelector('.wheel-wrapper');
+            // Use the minimum dimension (width or height) to keep the wheel circular inside the square container
+            const size = wrapper.clientWidth; 
+            canvas.width = size;
+            canvas.height = size;
+            drawWheel(); // Redraw the wheel after resizing
+        }
+
+        // --- Initialization ---
+        window.addEventListener('load', () => {
+            resizeCanvas();
+            // Apply initial rotation if any (important when starting the spin)
+            // FIX: Using correct template literal syntax (backticks)
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+        });
+
+        // Adjust wheel size when the window is resized
+        window.addEventListener('resize', resizeCanvas);
+
+    </script>
+</body>
+</html>
